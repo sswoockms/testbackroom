@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>백룸: 노클립</title>
+<meta name="description" content="1~2인용 백룸 탈출 게임. 스크립트에 따라 스토리가 진행됩니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="fx-vignette"></div>
+<div class="fx-scan"></div>
+
+<section id="scr-title" class="screen active">
+  <div class="title-wrap">
+    <div class="title-lamp"></div>
+    <p class="title-kicker">NO-CLIP · TEXT RPG · 1–2 PLAYERS</p>
+    <h1 class="title-logo">백룸<span>:</span> 노클립</h1>
+    <p class="title-sub">지친 일상을 보낸 당신은, 벽에 기대었고…</p>
+    <p class="title-intro">1~2인용 백룸 탈출 게임.<br>스크립트에 따라 스토리가 진행됩니다.</p>
+    <div class="title-menu">
+      <button class="btn primary" data-go="solo">혼자 플레이</button>
+      <button class="btn" data-go="host">2인 · 방 만들기</button>
+      <button class="btn" data-go="join">2인 · 방 참가</button>
+      <button class="btn ghost hidden" id="btn-continue">이어하기</button>
+      <button class="btn ghost" data-go="rules">규칙 안내</button>
+    </div>
+    <p class="title-foot">예상 플레이 시간 약 2시간 · 플레이어 캐릭터의 사망 · 실종 · 정신붕괴 · 자동 저장</p>
+  </div>
+</section>
+
+<section id="scr-create" class="screen">
+  <div class="panel create">
+    <h2>플레이어 정보</h2>
+    <p class="muted" id="create-mode-label">혼자 플레이</p>
+    <form id="form-create" autocomplete="off">
+      <label>이름 <input name="name" maxlength="12" required placeholder="예: 강세윤"></label>
+      <label>원래 있던 장소 <input name="origin" maxlength="24" required placeholder="예: 실내의 어디든"></label>
+      <label>지니고 있던 소지품 <input name="memento" maxlength="16" required placeholder="예: 낡은 휴대폰"></label>
+      <label>캐릭터 메모 <span class="muted">(성격·외형 등 RP용, 선택)</span>
+        <textarea name="note" maxlength="200" rows="2" placeholder="예: 겁이 많지만 호기심이 더 많다."></textarea></label>
+      <div class="stat-row">
+        <div class="stat-pick">
+          <div class="stat-head"><span>체력</span><b id="v-hp">15</b></div>
+          <input type="range" name="hp" min="10" max="20" value="15">
+          <p class="muted">0이 되면 사망합니다.<br>10 이하일 때 조사 및 판정 불이익.</p>
+        </div>
+        <div class="stat-pick">
+          <div class="stat-head"><span>정신력</span><b id="v-san">15</b></div>
+          <input type="range" name="san" min="10" max="20" value="15">
+          <p class="muted">낮은 상태로 특정 순간을 맞으면 정신이 무너질 수 있습니다. 10 이하일 때 모든 판정에 불이익.</p>
+        </div>
+      </div>
+      <p class="muted small">추천 수치는 15 / 15 입니다.</p>
+      <div class="row end">
+        <button type="button" class="btn ghost" data-go="title">뒤로</button>
+        <button type="submit" class="btn primary" id="btn-create-ok">시작</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section id="scr-join" class="screen">
+  <div class="panel narrow">
+    <h2>방 참가</h2>
+    <p class="muted">방장에게 받은 6자리 코드를 입력해 주세요.</p>
+    <input id="join-code" class="code-input" maxlength="6" placeholder="ABC123" autocomplete="off">
+    <div class="row end">
+      <button class="btn ghost" data-go="title">뒤로</button>
+      <button class="btn primary" id="btn-join-next">다음</button>
+    </div>
+  </div>
+</section>
+
+<section id="scr-lobby" class="screen">
+  <div class="panel narrow">
+    <h2>대기실</h2>
+    <div id="lobby-code-box" class="code-box">
+      <span class="muted">방 코드</span>
+      <b id="lobby-code">······</b>
+      <button class="btn small" id="btn-copy">복사</button>
+    </div>
+    <p id="lobby-status" class="muted">연결 중입니다…</p>
+    <ul id="lobby-list" class="lobby-list"></ul>
+    <div class="row end">
+      <button class="btn ghost" id="btn-lobby-leave">나가기</button>
+      <button class="btn primary hidden" id="btn-lobby-start">세션 시작</button>
+    </div>
+  </div>
+</section>
+
+<section id="scr-game" class="screen">
+  <header class="g-head">
+    <div class="g-level"><span id="g-level">LEVEL 0</span><b id="g-chapter">노란 방</b></div>
+    <div class="g-tools">
+      <span id="net-badge" class="net hidden"></span>
+      <button class="icon-btn" id="btn-hum" title="웅웅거림 켜기/끄기">♪</button>
+      <button class="icon-btn" id="btn-help" title="규칙">?</button>
+      <button class="icon-btn" id="btn-menu" title="메뉴">≡</button>
+    </div>
+  </header>
+  <div class="g-body" id="g-body">
+    <aside class="g-sheet" id="pane-sheet"></aside>
+    <main class="g-main" id="pane-main">
+      <div class="pane-title">상황<span class="mini-stat" id="mini-stat"></span></div>
+      <div class="log" id="log"></div>
+      <div class="actions" id="actions"></div>
+    </main>
+    <aside class="g-chat" id="pane-chat">
+      <div class="pane-title">대화 <span class="muted small">— 두 사람만 보는 창</span></div>
+      <div class="chat-log" id="chat-log"></div>
+      <form class="chat-form" id="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="400" placeholder="동료에게 말하기">
+        <button class="btn small primary">전송</button>
+      </form>
+    </aside>
+  </div>
+  <nav class="g-tabs" id="g-tabs">
+    <button data-tab="main" class="on">상황</button>
+    <button data-tab="chat" class="duo-only">대화 <i id="chat-dot" class="dot hidden"></i></button>
+    <button data-tab="sheet">시트</button>
+  </nav>
+</section>
+
+<div class="observer hidden" id="observer" role="dialog" aria-label="관찰 기록">
+  <div class="crt">
+    <div class="crt-head"><span class="rec">● REC</span><span id="ob-no">관찰 기록</span><span class="crt-cam">CAM 07</span></div>
+    <div class="ob-body" id="ob-body"></div>
+    <div class="ob-foot hidden" id="ob-foot">
+      <button class="btn ghost" id="ob-save">보고서 이미지 저장</button>
+      <button class="btn primary" id="ob-report">기록 닫기</button>
+    </div>
+  </div>
+  <p class="ob-hint">화면을 누르면 끝까지 넘어갑니다</p>
+</div>
+
+<div class="modal hidden" id="modal">
+  <div class="modal-card">
+    <button class="modal-x" id="modal-x" aria-label="닫기">×</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<template id="tpl-rules">
+  <h2>규칙 안내</h2>
+  <div class="rules">
+    <h3>진행</h3>
+    <p>스크립트에 따라 진행되는 레일로드형 스토리 게임입니다. 이야기의 큰 줄기는 정해져 있고, 장면마다 무엇을 조사하고 어떤 선택을 할지는 당신이 정합니다. 선택의 결과는 쌓여서 나중의 장면과 엔딩을 바꿉니다.</p>
+    <h3>장면에서 할 수 있는 것</h3>
+    <p><b>조사</b> — 장면마다 조사 기회(AP)가 3번 있습니다. 체력이 10 이하이면 2번으로 줄어듭니다. 단서는 시트의 단서 노트에 모입니다.<br>
+    <b>퍼즐</b> — 함께 푸는 퍼즐은 누구든 답을 넣을 수 있습니다. 틀리면 넣은 사람이 대가를 치릅니다.<br>
+    <b>선택</b> — 선택을 확정하면 그 장면의 조사는 끝납니다. 2인 플레이에서는 두 사람이 모두 고른 뒤에 결과가 공개됩니다.<br>
+    <b>RP</b> — 상황창 아래 입력칸에 캐릭터의 행동이나 대사를 자유롭게 적을 수 있습니다.</p>
+    <h3>판정과 다이스</h3>
+    <p>판정은 1D6 + 보정 ≥ 목표치. 정신력이 10 이하이면 모든 판정 −1, 체력이 10 이하이면 신체 판정이 추가로 −1. 피해와 회복은 대부분 1D3입니다. 회복은 드문 이벤트에서만 일어나며 아이템으로는 회복할 수 없습니다.</p>
+    <h3>기억</h3>
+    <p>이곳에는 기억을 깎아 가는 선택들이 있습니다. 시트의 「기억」 상태를 주의해 주십시오. 너무 많이 잃으면 길 자체가 사라집니다.</p>
+    <h3>2인 플레이</h3>
+    <p>이야기의 진행은 같지만 체력·정신력·소지품·단서는 각자의 것입니다. 상대가 조사한 내용은 상대에게만 보입니다. 대화창으로 공유해 주십시오. 어떤 단서는 한 사람만 얻을 수 있습니다. 그리고 — 대화창의 모든 말이 동료의 것이라는 보장은 없습니다.</p>
+    <h3>엔딩</h3>
+    <p>엔딩은 총 4가지가 있으며 생존, 실종, 사망할 수 있습니다. 2인 플레이의 경우 각 플레이어별 엔딩이 달라질 수 있습니다.</p>
+  </div>
+</template>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/story.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
