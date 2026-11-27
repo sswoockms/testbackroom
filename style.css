@@ -85,9 +85,9 @@ body.tired .fx-vignette { background: radial-gradient(ellipse at center, transpa
   21% { opacity: .8; }
 }
 .title-kicker { font-family: var(--mono); letter-spacing: .25em; font-size: 11px; color: var(--muted); margin: 0 0 8px; }
-.title-logo { font-family: var(--serif); font-weight: 800; font-size: clamp(40px, 9vw, 64px); margin: 0; letter-spacing: -.02em; color: var(--accent2); text-shadow: 0 0 24px rgba(224,191,79,.25); }
+.title-logo { font-family: var(--serif); font-weight: 800; font-size: clamp(40px, 9vw, 64px); margin: 0; line-height: 1.15; letter-spacing: -.02em; color: var(--accent2); text-shadow: 0 0 24px rgba(224,191,79,.25); }
 .title-logo span { color: var(--muted); }
-.title-sub { font-family: var(--serif); color: var(--text2); margin: 10px 0 34px; line-height: 1.8; }
+.title-sub { font-family: var(--serif); color: var(--text2); margin: 26px 0 32px; line-height: 1.8; }
 .title-intro { font-size: 13.5px; color: var(--muted); margin: 0 0 30px; line-height: 1.7; }
 .title-menu { display: grid; gap: 10px; max-width: 280px; margin: 0 auto; }
 .title-foot { margin-top: 30px; font-size: 12px; color: var(--muted); }
