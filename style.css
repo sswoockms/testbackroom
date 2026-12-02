@@ -114,6 +114,16 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .lobby-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
 .lobby-list li { background: var(--bg2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 4px; display: flex; justify-content: space-between; gap: 10px; }
 .lobby-list li.empty { color: var(--muted); border-style: dashed; }
+.lobby-setup { margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg2); display: grid; gap: 10px; }
+.lobby-setup .ls-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lobby-setup .ls-q { font-size: 14px; }
+.lobby-setup p { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { background: transparent; color: var(--text2); border: 0; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: #1a1607; font-weight: 700; }
+.seg button:disabled { cursor: default; }
+.seg button:disabled:not(.on) { opacity: .55; }
 
 #scr-game { flex-direction: column; }
 .g-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--bg2); position: relative; }
@@ -255,7 +265,6 @@ body.duo .g-chat { display: flex; }
 .msg.me .bubble { background: #3a3218; border-color: #57482170; border-radius: 10px 10px 2px 10px; }
 .msg.p1 .who b { color: var(--p1); }
 .msg.p2 .who b { color: var(--p2); }
-.msg.ghost .bubble { opacity: .6; font-style: italic; }
 .msg.sys { align-self: center; font-size: 12px; color: var(--muted); }
 .msg.share .bubble { border-color: rgba(185,155,224,.4); }
 .msg.share .bubble::before { content: '✎ '; color: var(--mem); }

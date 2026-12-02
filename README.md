@@ -35,3 +35,8 @@
 ## 퍼즐 정답 (제작자용)
 
 Level 0 철문 `9713` · Level 2 밸브 `청적황` · Level 4 컴퓨터 `3179` · Level 5 객실 `132` · 마지막 문 `012456`
+
+## 음원
+
+- `audio/heels.mp3` — "Walking in heels" (giouliangel100 / freesound_community), Pixabay 콘텐츠 라이선스. https://pixabay.com/sound-effects/walking-in-heels-95578/
+- 형광등 웅웅거림은 Web Audio로 직접 합성합니다.

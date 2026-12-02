@@ -282,7 +282,28 @@
       ul.appendChild(li);
     });
     $('btn-lobby-start').disabled = !(App.lobby.p1 && App.lobby.p2);
+    var su = E.setupOf({ setup: App.lobby.setup }), isHost = App.me === 'p1';
+    Array.prototype.forEach.call(document.querySelectorAll('#lobby-setup .seg'), function (g) {
+      Array.prototype.forEach.call(g.querySelectorAll('button'), function (b) {
+        b.classList.toggle('on', su[g.getAttribute('data-key')] === b.getAttribute('data-v'));
+        b.disabled = !isHost;
+      });
+    });
+    var p1 = App.lobby.p1, rel = su.rel === 'known' ? '서로 아는 사이로' : '서로 모르는 사이로';
+    var where = su.start === 'same' ? (p1 ? '두 사람 모두 방장의 장소 「' + p1.origin + '」에서' : '두 사람 모두 방장의 장소에서') : '각자의 장소에서';
+    $('lobby-setup-note').textContent = rel + ', ' + where + ' 시작합니다.' + (isHost ? '' : ' 설정은 방장이 정합니다.');
   }
+
+  Array.prototype.forEach.call(document.querySelectorAll('#lobby-setup .seg button'), function (b) {
+    b.onclick = function () {
+      if (App.me !== 'p1' || App.state) return;
+      var su = E.setupOf({ setup: App.lobby.setup });
+      su[b.parentNode.getAttribute('data-key')] = b.getAttribute('data-v');
+      App.lobby.setup = su;
+      renderLobby();
+      if (App.net && App.lobby.p2) App.net.send({ t: 'lobby', lobby: App.lobby });
+    };
+  });
 
   $('btn-copy').onclick = function () {
     var code = $('lobby-code').textContent;
@@ -290,7 +311,7 @@
   };
   $('btn-lobby-start').onclick = function () {
     if (!(App.lobby.p1 && App.lobby.p2)) return;
-    App.state = E.newGame('duo', [App.lobby.p1, App.lobby.p2]);
+    App.state = E.newGame('duo', [App.lobby.p1, App.lobby.p2], App.lobby.setup);
     saveNow();
     App.net.sync(App.state, true);
     startGame(true);
@@ -688,11 +709,10 @@
       App.chatDone = m.i;
       if (m.to && m.to !== App.me) return;
       var mine = m.from === App.me && !m.fake;
-      var d = h('div', 'msg ' + m.from + (mine ? ' me' : '') + (m.ghost ? ' ghost' : '') + (m.share ? ' share' : ''));
+      var d = h('div', 'msg ' + m.from + (mine ? ' me' : '') + (m.share ? ' share' : ''));
       var who = h('div', 'who');
       var p = st.players[m.from];
       who.appendChild(h('b', null, p ? p.name : '?'));
-      if (m.ghost) who.appendChild(h('span', null, '잔향'));
       var dt = new Date(m.t);
       who.appendChild(h('span', null, m.fake ? '??:??' : two(dt.getHours()) + ':' + two(dt.getMinutes())));
       d.appendChild(who);
@@ -828,7 +848,7 @@
     }
     if (me.ending) {
       var s1 = h('div', 'act-sec');
-      s1.appendChild(h('div', 'wait-note', '당신의 이야기는 여기서 끝났습니다. ' + (st.mode === 'duo' ? '사담 탭으로 동료에게 말을 걸 수 있습니다 — 잔향처럼.' : '')));
+      s1.appendChild(h('div', 'wait-note', '당신의 이야기는 여기서 끝났습니다. ' + (st.mode === 'duo' ? '사담 탭에서 동료 플레이어와 계속 이야기할 수 있습니다.' : '')));
       box.appendChild(s1);
       return;
     }
@@ -1058,12 +1078,58 @@
     return n;
   }
 
-  var stepCtx = null;
+  var stepCtx = null, heels = null, heelsLoading = false, heelIdx = 0;
+  function audioCtx() {
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!stepCtx) stepCtx = new C();
+    if (stepCtx.state === 'suspended' && stepCtx.resume) stepCtx.resume();
+    return stepCtx;
+  }
+  function findSteps(buf) {
+    var d = buf.getChannelData(0), sr = buf.sampleRate, win = Math.floor(sr * 0.01), env = [], max = 0;
+    for (var i = 0; i + win <= d.length; i += win) {
+      var m = 0;
+      for (var j = i; j < i + win; j++) { var v = Math.abs(d[j]); if (v > m) m = v; }
+      env.push(m); if (m > max) max = m;
+    }
+    var th = max * 0.35, gap = 25, out = [], last = -gap;
+    for (var k = 1; k < env.length; k++) {
+      if (env[k] >= th && env[k - 1] < th && k - last >= gap) {
+        var pk = 0;
+        for (var q = k; q < Math.min(env.length, k + 6); q++) if (env[q] > pk) pk = env[q];
+        out.push({ at: Math.max(0, (k - 1) * win / sr), peak: pk });
+        last = k;
+      }
+    }
+    return out;
+  }
+  function loadHeels() {
+    if (heels || heelsLoading || !window.fetch) return;
+    heelsLoading = true;
+    try {
+      var ctx = audioCtx();
+      fetch('audio/heels.mp3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (ab) {
+        return new Promise(function (ok, ng) { ctx.decodeAudioData(ab, ok, ng); });
+      }).then(function (buf) {
+        var steps = findSteps(buf);
+        if (steps.length) heels = { buf: buf, steps: steps };
+      }).catch(function () {});
+    } catch (e) {}
+  }
   function stepSound(vol) {
     try {
-      var C = window.AudioContext || window.webkitAudioContext;
-      if (!stepCtx) stepCtx = new C();
-      var ctx = stepCtx, t = ctx.currentTime;
+      var ctx = audioCtx(), t = ctx.currentTime;
+      if (heels) {
+        var s = heels.steps[heelIdx++ % heels.steps.length], len = 0.42;
+        var src0 = ctx.createBufferSource(); src0.buffer = heels.buf;
+        var g0 = ctx.createGain(), lvl = Math.min(3, (vol * 2) / Math.max(0.05, s.peak));
+        g0.gain.setValueAtTime(lvl, t);
+        g0.gain.setValueAtTime(lvl, t + len - 0.12);
+        g0.gain.linearRampToValueAtTime(0.0001, t + len);
+        src0.connect(g0); g0.connect(ctx.destination);
+        src0.start(t, s.at, len);
+        return;
+      }
       var len = Math.floor(ctx.sampleRate * 0.09), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
       for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
       var src = ctx.createBufferSource(); src.buffer = buf;
@@ -1076,6 +1142,7 @@
   }
 
   function playObserver(e) {
+    loadHeels();
     var log = $('log');
     var seq = [' ', ' ', ' ', '.', '.', '.'];
     var i = 0;

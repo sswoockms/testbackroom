@@ -51,8 +51,14 @@
     if (!p || state.mode !== 'duo' || p.ending) return false;
     var pt = partnerOf(state, p.id);
     if (!pt || pt.ending) return false;
-    var sc = root.STORY.scenes[state.scene];
-    return !(sc && sc.apart);
+    var sc = root.STORY.scenes[state.scene], ap = sc && sc.apart;
+    if (ap === 'start') ap = setupOf(state).start !== 'same';
+    return !ap;
+  }
+
+  function setupOf(state) {
+    var s = state.setup || {};
+    return { rel: s.rel === 'known' ? 'known' : 'stranger', start: s.start === 'same' ? 'same' : 'apart' };
   }
 
   function holderOf(state, p, k) {
@@ -73,9 +79,10 @@
   function fmt(state, p, text) {
     if (!text) return '';
     var partner = p ? partnerOf(state, p.id) : null;
-    return text.replace(/\{(name|origin|memento|partner)(?::([^}]+))?\}/g, function (_, key, j) {
+    return text.replace(/\{(name|origin|memento|partner|place)(?::([^}]+))?\}/g, function (_, key, j) {
       var v;
-      if (key === 'name') v = p ? p.name : '당신';
+      if (key === 'place') v = state.players.p1 ? state.players.p1.origin : '그곳';
+      else if (key === 'name') v = p ? p.name : '당신';
       else if (key === 'origin') v = p ? p.origin : '그곳';
       else if (key === 'memento') v = p ? p.memento : '소지품';
       else v = partner ? partner.name : '아무도';
@@ -99,6 +106,7 @@
       var m;
       if (c === 'solo') ok = state.mode === 'solo';
       else if (c === 'duo') ok = state.mode === 'duo';
+      else if ((m = /^(rel|start):(.+)$/.exec(c))) ok = state.mode === 'duo' && setupOf(state)[m[1]] === m[2];
       else if (c === 'memento') ok = !!p.hasMemento;
       else if (c === 'partner') { var pt = partnerOf(state, p.id); ok = !!(pt && !pt.ending); }
       else if (c === 'flag:light') { var lh = holderOf(state, p, 'flashlight'); ok = !!(lh && lh.flags.light); }
@@ -254,7 +262,7 @@
       PL.text.forEach(function (t) { log(state, pt.id, 'narr', fmt(state, pt, t)); });
       log(state, pt.id, 'pending', fmt(state, pt, PL.prompt));
     } else {
-      log(state, pt.id, 'sys', fmt(state, pt, '{partner}의 기척이 끊겼습니다. 사담 탭에는 아직 그 목소리가 남아 있습니다.'));
+      log(state, pt.id, 'sys', fmt(state, pt, '{partner}의 기척이 끊겼습니다.'));
     }
   }
 
@@ -302,7 +310,8 @@
     var anyone = active(state)[0] || null;
     (sc.text || []).forEach(function (t) {
       if (typeof t === 'string') { log(state, 'all', 'narr', fmt(state, state.mode === 'solo' ? anyone : null, t)); return; }
-      if (t.if && t.if !== state.mode) return;
+      if (t.if && !test(state, null, t.if)) return;
+      if (t.each) { active(state).forEach(function (p) { log(state, p.id, 'narr', fmt(state, p, t.t)); }); return; }
       var who = state.mode === 'solo' ? anyone : null;
       log(state, 'all', t.whisper ? 'whisper' : 'narr', fmt(state, who, t.t), t.fx ? { fx: t.fx } : null);
     });
@@ -325,7 +334,7 @@
       active(state).forEach(function (p) {
         var pt = partnerOf(state, p.id);
         if (!pt) return;
-        state.chat.push({ i: ++state.cseq, from: pt.id, to: p.id, text: fmt(state, p, sc.mimic), fake: true, t: Date.now() });
+        log(state, p.id, 'rp', fmt(state, p, sc.mimic), { pid: pt.id, fake: true });
       });
     }
     if (sc.trigger) active(state).forEach(function (p) { sanityTrigger(state, p, sc.trigger); });
@@ -373,7 +382,7 @@
         if (p.sent.indexOf(a.clue) >= 0) return state;
         p.sent.push(a.clue);
       }
-      state.chat.push({ i: ++state.cseq, from: a.pid, text: txt, t: Date.now(), ghost: !!(p.ending), share: !!a.share });
+      state.chat.push({ i: ++state.cseq, from: a.pid, text: txt, t: Date.now(), share: !!a.share });
       if (a.clue) {
         var q = partnerOf(state, a.pid);
         if (q && !q.ending) {
@@ -560,11 +569,12 @@
     log(state, 'all', 'sys', '— 세션 종료 —');
   }
 
-  function newGame(mode, chars) {
+  function newGame(mode, chars, setup) {
     var state = {
       v: 1, mode: mode, scene: null, round: 0, seq: 0, cseq: 0, over: false,
       players: {}, shared: { flags: {}, puzzles: {}, taken: {} }, log: [], chat: [], started: Date.now()
     };
+    if (mode === 'duo') state.setup = setupOf({ setup: setup });
     chars.forEach(function (c, i) {
       var id = 'p' + (i + 1);
       var hp = clamp(+c.hp || 15), san = clamp(+c.san || 15);
@@ -602,7 +612,7 @@
 
   var API = {
     RNG: RNG, newGame: newGame, dispatch: dispatch, view: view, josa: josa, fmt: fmt,
-    memoryLevel: memoryLevel, anchors: anchors, anchorCount: anchorCount, active: active, partnerOf: partnerOf, together: together, sharedItems: sharedItems
+    memoryLevel: memoryLevel, anchors: anchors, anchorCount: anchorCount, active: active, partnerOf: partnerOf, together: together, sharedItems: sharedItems, setupOf: setupOf
   };
   root.Engine = API;
   if (typeof module !== 'undefined') module.exports = API;
