@@ -423,3 +423,11 @@ body { height: 100vh; height: 100dvh; height: var(--vvh, 100dvh); }
 
 .title-sub, .e-narr, .e-rp, .e-clue .clue-t, .e-ending p, .pending-q, .epi-title, .e-observer p, .ob-body p, .rp-form input { font-weight: 700; }
 .e-observer p.step, .ob-body p.step { font-weight: 400; }
+
+.export-opt { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; cursor: pointer; }
+.export-opt input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+.export-opt small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.export-opt.off { opacity: .55; cursor: default; }
+.export-view { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; }
+.export-view .seg { justify-self: start; }
+.export-view small { color: var(--muted); font-size: 12px; }

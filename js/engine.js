@@ -396,26 +396,25 @@
     if (a.type === 'chat') {
       var txt = String(a.text || '').slice(0, 400).trim();
       if (!txt || !p) return state;
-      if (a.clue) {
-        if (!root.STORY.clues[a.clue] || p.clues.indexOf(a.clue) < 0) return state;
-        p.sent = p.sent || [];
-        if (p.sent.indexOf(a.clue) >= 0) return state;
-        p.sent.push(a.clue);
-      }
-      state.chat.push({ i: ++state.cseq, from: a.pid, text: txt, t: Date.now(), share: !!a.share });
-      if (a.clue) {
-        var q = partnerOf(state, a.pid);
-        if (q && !q.ending) {
-          q.shared = q.shared || [];
-          if (q.clues.indexOf(a.clue) < 0 && !q.shared.some(function (x) { return x.id === a.clue; })) {
-            q.shared.push({ id: a.clue, from: a.pid });
-            log(state, q.id, 'sys', fmt(state, q, '{partner:이} 공유한 「' + root.STORY.clues[a.clue].title + '」 단서가 단서 노트에 추가되었습니다.'));
-          }
-        }
-      }
+      state.chat.push({ i: ++state.cseq, from: a.pid, text: txt, t: Date.now() });
       return state;
     }
     if (!p || p.ending) return state;
+    if (a.type === 'share') {
+      var cl = typeof a.clue === 'string' ? root.STORY.clues[a.clue] : null;
+      var q = partnerOf(state, a.pid);
+      if (!cl || p.clues.indexOf(a.clue) < 0 || !q || q.ending) return state;
+      p.sent = p.sent || [];
+      if (p.sent.indexOf(a.clue) >= 0) return state;
+      p.sent.push(a.clue);
+      q.shared = q.shared || [];
+      if (q.clues.indexOf(a.clue) < 0 && !q.shared.some(function (x) { return x.id === a.clue; })) {
+        q.shared.push({ id: a.clue, from: a.pid });
+        log(state, q.id, 'sys', fmt(state, q, '{partner:이} 공유한 「' + cl.title + '」 단서가 단서 노트에 추가되었습니다.'));
+      }
+      log(state, p.id, 'sys', fmt(state, p, '「' + cl.title + '」 단서를 {partner}에게 공유했습니다.'));
+      return state;
+    }
     if (a.type === 'rp') {
       var t = String(a.text || '').slice(0, 400).trim();
       if (!t) return state;

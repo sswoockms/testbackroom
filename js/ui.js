@@ -254,6 +254,7 @@
 
   function guestSync(msg) {
     var st = msg.s;
+    if (msg.priv) App.partnerLog = msg.priv;
     if (msg.full || !App.state) {
       st.log = msg.logs; st.chat = msg.chats;
       var first = !App.state || !$('scr-game').classList.contains('active');
@@ -808,7 +809,7 @@
         var done0 = sent.indexOf(id) >= 0;
         var b = h('button', 'btn small share', done0 ? '공유함' : has ? '동료도 알고 있음' : '동료와 공유');
         b.disabled = done0 || has || !pt0 || !!pt0.ending;
-        b.onclick = function () { b.disabled = true; b.textContent = '공유함'; act({ type: 'chat', text: '[' + c.title + '] ' + E.fmt(st, me, c.text), share: true, clue: id }); };
+        b.onclick = function () { b.disabled = true; b.textContent = '공유함'; act({ type: 'share', clue: id }); };
         d.appendChild(b);
       }
       pane.appendChild(d);
@@ -1028,6 +1029,8 @@
     var r = h('div', 'row end');
     var sv = h('button', 'btn', '보고서 이미지 저장'); sv.onclick = function () { saveReport(sv); };
     r.appendChild(sv);
+    var lg = h('button', 'btn', '로그 내보내기'); lg.onclick = exportDialog;
+    r.appendChild(lg);
     var b = h('button', 'btn primary', '타이틀로'); b.onclick = function () { if (App.role === 'solo') store(SAVE_SOLO, null); if (App.role === 'host') store(SAVE_DUO, null); backToTitle(); };
     var c2 = h('button', 'btn ghost', '닫기'); c2.onclick = closeModal;
     r.appendChild(c2); r.appendChild(b); box.appendChild(r);
@@ -1191,6 +1194,7 @@
     ov.onclick = function (ev) { if (ev.target.closest('#ob-foot')) return; if (!done) finish(); };
     $('ob-report').onclick = function () { closeMonitor(e); showResult(); };
     $('ob-save').onclick = function () { saveReport($('ob-save')); };
+    $('ob-log').onclick = exportDialog;
     timer = setTimeout(next, 1600);
   }
 
@@ -1417,6 +1421,206 @@
     out.width = W; out.height = Math.ceil(y);
     out.getContext('2d').drawImage(cv, 0, 0);
     return out;
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function partnerLogReady() {
+    var st = App.state;
+    if (!st || st.mode !== 'duo') return false;
+    return App.role !== 'guest' || !!App.partnerLog;
+  }
+
+  function exportDialog() {
+    var st = App.state;
+    if (!st) return;
+    var duo = st.mode === 'duo';
+    var box = h('div', 'export-box');
+    box.appendChild(h('h2', null, '로그 내보내기'));
+    box.appendChild(h('p', 'muted small', '플레이한 내용을 HTML 파일로 저장합니다. 저장한 파일은 브라우저로 열어 볼 수 있습니다.'));
+    var opts = {};
+    function check(key, label, on, disabled, note) {
+      var l = h('label', 'export-opt' + (disabled ? ' off' : ''));
+      var c = document.createElement('input'); c.type = 'checkbox'; c.checked = on && !disabled; c.disabled = !!disabled;
+      opts[key] = c;
+      l.appendChild(c); l.appendChild(h('span', null, label));
+      if (note) l.appendChild(h('small', null, note));
+      box.appendChild(l);
+    }
+    var view = 'mine';
+    if (duo) {
+      var pt = E.partnerOf(st, App.me), me0 = st.players[App.me], ready = partnerLogReady();
+      var vg = h('div', 'export-view');
+      vg.appendChild(h('span', 'ls-q', '조사 내용 시점'));
+      var seg = h('div', 'seg');
+      [['mine', me0.name + ' (나)'], ['partner', pt.name], ['both', '둘 다']].forEach(function (o) {
+        var b = h('button', o[0] === view ? 'on' : null, o[1]); b.type = 'button';
+        b.disabled = o[0] !== 'mine' && !ready;
+        b.onclick = function () { view = o[0]; Array.prototype.forEach.call(seg.children, function (x) { x.classList.toggle('on', x === b); }); };
+        seg.appendChild(b);
+      });
+      vg.appendChild(seg);
+      vg.appendChild(h('small', null, ready ? '각자에게만 보였던 조사 결과와 지문을 어느 쪽 것까지 담을지 고릅니다. 함께 본 장면은 항상 들어갑니다.' : '방장과 연결된 상태에서 세션이 끝나야 상대 시점을 담을 수 있습니다.'));
+      box.appendChild(vg);
+      check('chat', '사담 탭의 내용 포함', true);
+    }
+    check('dice', '판정·수치 기록 포함', true, false, '주사위 결과와 체력·정신력 변화를 담습니다.');
+    check('spoiler', '스포일러 가리기', false, false, '엔딩, 숨은 엔딩, 퍼즐 답을 누르기 전까지 가려 둡니다. 아직 플레이하지 않은 사람에게 공유할 때 좋습니다.');
+    var r = h('div', 'row end');
+    var no = h('button', 'btn ghost', '취소'); no.onclick = closeModal;
+    var ok = h('button', 'btn primary', '저장');
+    ok.onclick = function () {
+      var o = { view: view };
+      Object.keys(opts).forEach(function (k) { o[k] = opts[k].checked; });
+      downloadLog(o);
+      closeModal();
+    };
+    r.appendChild(no); r.appendChild(ok); box.appendChild(r);
+    modal(box);
+  }
+
+  function downloadLog(opt) {
+    var st = App.state, html = buildLogHtml(opt);
+    var d = new Date(st.endedAt || Date.now());
+    var stamp = d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '_' + two(d.getHours()) + two(d.getMinutes());
+    var names = Object.keys(st.players).map(function (k) { return st.players[k].name; }).join('_').replace(/[\\/:*?"<>|\s]/g, '');
+    try {
+      var u = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })), a = document.createElement('a');
+      a.href = u; a.download = '백룸_로그_' + names + '_' + stamp + '.html'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+      toast('로그 파일을 저장했습니다.');
+    } catch (e) { toast('로그 파일을 저장하지 못했습니다.'); }
+  }
+
+  function buildLogHtml(opt) {
+    var st = App.state, me = App.me, duo = st.mode === 'duo';
+    var pt = duo ? E.partnerOf(st, me) : null;
+    var view = duo ? (opt.view || 'mine') : 'mine';
+    var wantMine = view !== 'partner', wantPartner = view !== 'mine' && !!pt;
+    var all = st.log.slice();
+    if (wantPartner && App.role === 'guest' && App.partnerLog) all = all.concat(App.partnerLog);
+    var seenI = {};
+    all = all.filter(function (e) { if (seenI[e.i]) return false; seenI[e.i] = true; return true; }).sort(function (a, b) { return a.i - b.i; });
+    var list = all.filter(function (e) {
+      if (e.kind === 'reveal') return false;
+      if (!opt.dice && (e.kind === 'stat' || e.kind === 'roll')) return false;
+      return e.to === 'all' || (wantMine && e.to === me) || (wantPartner && e.to === pt.id);
+    });
+    function sp(x) { return opt.spoiler ? '<span class="sp" tabindex="0">' + x + '</span>' : x; }
+    function spBlock(x, label) { return opt.spoiler ? '<details class="spoil"><summary>스포일러 — ' + label + ' (눌러서 보기)</summary>' + x + '</details>' : x; }
+    function nm(pid) { var p = st.players[pid]; return '<span class="chip ' + esc(pid) + '">' + esc(p ? p.name : '?') + '</span>'; }
+    function pov(e) { return duo && e.to !== 'all' ? ' pov ' + esc(e.to) : ''; }
+    function povTag(e) { return duo && e.to !== 'all' ? '<span class="pov-tag ' + esc(e.to) + '">' + esc((st.players[e.to] || {}).name || '') + '의 시점</span>' : ''; }
+    var out = [];
+    list.forEach(function (e) {
+      switch (e.kind) {
+        case 'chapter': out.push('<div class="chapter"><small>' + esc(e.level) + '</small><b>' + esc(e.text) + '</b><i>' + esc(e.sub || '') + '</i></div>'); break;
+        case 'narr': out.push('<p class="narr' + pov(e) + '">' + povTag(e) + esc(e.text) + '</p>'); break;
+        case 'whisper': out.push('<p class="whisper">' + esc(e.text) + '</p>'); break;
+        case 'sys': out.push('<div class="sys' + pov(e) + '">' + povTag(e) + esc(e.text) + '</div>'); break;
+        case 'hint': case 'pending': out.push('<div class="hint' + pov(e) + '">' + povTag(e) + (e.kind === 'hint' ? sp(esc(e.text)) : esc(e.text)) + '</div>'); break;
+        case 'puzzle': out.push('<div class="puzzle">▣ ' + esc(e.text) + '</div>'); break;
+        case 'clue':
+          var cd = S.clues[e.clue];
+          out.push('<div class="clue' + pov(e) + '">' + povTag(e) + '<span>✎ 단서 — ' + esc(e.text) + '</span>' + (cd ? '<p>' + esc(E.fmt(st, st.players[e.to] || null, cd.text)) + '</p>' : '') + '</div>');
+          break;
+        case 'rp':
+          out.push('<div class="rp' + pov(e) + '">' + nm(e.pid) + esc(e.text) + (e.fake ? '<small class="fake">※ 이 말은 ' + esc((st.players[e.pid] || {}).name || '동료') + '의 것이 아니었습니다.</small>' : '') + '</div>');
+          break;
+        case 'pub': out.push('<div class="meta">' + nm(e.pid) + '<span>' + esc(e.text) + '</span></div>'); break;
+        case 'act':
+          var what = e.act === 'look' ? '조사 — ' : e.act === 'puzzle' ? '답 입력 — ' : '선택 — ';
+          out.push('<div class="meta act">▸ ' + nm(e.pid) + '<span>' + what + (e.act === 'puzzle' ? sp(esc(e.text)) : esc(e.text)) + '</span></div>');
+          break;
+        case 'stat':
+          var p = st.players[e.pid], stn = e.stat === 'hp' ? '체력' : '정신력';
+          var dl = e.sign > 0 ? (e.delta > 0 ? '+' + e.delta : '+0 (최대)') : (e.delta ? '−' + Math.abs(e.delta) : '감소 없음');
+          out.push('<div class="meta">' + nm(e.pid) + (e.dice ? '<span class="mut">' + esc(e.dice) + '</span>' + e.rolls.map(function (r) { return '<span class="die">' + esc(r) + '</span>'; }).join('') + (e.add ? '<span class="mut">' + (e.add > 0 ? '+' : '') + esc(e.add) + '</span>' : '') + '<span class="mut">→</span>' : '') + '<b class="' + e.stat + '">' + stn + ' ' + dl + '</b><span class="mut">(' + esc(e.after) + '/' + (e.stat === 'hp' ? p.hpMax : p.sanMax) + ')</span></div>');
+          break;
+        case 'roll':
+          out.push('<div class="meta">' + nm(e.pid) + '<span>' + esc(e.label) + '</span><span class="mut">1D6</span><span class="die">' + esc(e.roll) + '</span>' + (e.under ? '<span class="mut">≤ ' + esc(e.dc) + '</span>' : (e.mod ? '<span class="mut">' + (e.mod > 0 ? '+' : '−') + Math.abs(e.mod) + ' = ' + esc(e.total) + '</span>' : '') + '<span class="mut">/ 목표 ' + esc(e.dc) + '</span>') + '<b class="' + (e.ok ? 'ok' : 'ng') + '">' + (e.under ? (e.ok ? '버텨냄' : '붕괴') : (e.ok ? '성공' : '실패')) + '</b></div>');
+          break;
+        case 'ending':
+          out.push(spBlock('<div class="ending ' + esc(e.etype) + '"><div>' + nm(e.pid) + '</div><h3>' + esc(e.text) + ' <small>' + esc(e.sub) + '</small></h3>' + (e.variant ? '<div class="variant">숨은 엔딩 — ' + esc(e.variant) + '</div>' : '') + e.lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') + '</div>', esc((st.players[e.pid] || {}).name || '') + '의 엔딩'));
+          break;
+        case 'epilogue':
+          out.push(spBlock('<div class="ending epilogue"><h3>EPILOGUE <small>' + esc(e.text) + '</small></h3>' + e.lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') + '</div>', '에필로그'));
+          break;
+        case 'observer':
+          out.push(spBlock('<div class="observer"><div class="rec">● REC — 관찰 기록</div>' + e.lines.map(function (l) { return '<p' + (/^또각/.test(l) ? ' class="step"' : /^「/.test(l) ? ' class="quote"' : '') + '>' + esc(l) + '</p>'; }).join('') + '</div>', '관찰 기록'));
+          break;
+      }
+    });
+    var cast = Object.keys(st.players).map(function (id) {
+      var p = st.players[id], t = p.ending ? p.ending.type : 'lost';
+      return '<div class="card"><div>' + nm(id) + (duo && id === me ? ' <span class="mut">(저장한 사람)</span>' : '') + '</div>' +
+        '<ul><li>출발지 · ' + esc(p.origin) + '</li><li>바깥에서 가져온 물건 · ' + esc(p.memento) + '</li>' +
+        (p.note ? '<li>메모 · ' + esc(p.note) + '</li>' : '') +
+        '<li>체력 ' + Math.max(0, p.hp) + '/' + p.hpMax + ' · 정신력 ' + p.san + '/' + p.sanMax + '</li>' +
+        '<li>결과 · ' + sp('<b>' + esc(END_LABEL[t]) + '</b>' + (p.ending && p.ending.variant ? ' — 숨은 엔딩 「' + esc(p.ending.variant.name) + '」' : '')) + '</li></ul></div>';
+    }).join('');
+    var started = new Date(st.started), ended = new Date(st.endedAt || Date.now());
+    var fmtD = function (d) { return d.getFullYear() + '.' + two(d.getMonth() + 1) + '.' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
+    var su = duo ? E.setupOf(st) : null;
+    var info = [
+      '플레이 · ' + (duo ? '2인' : '혼자'),
+      fmtD(started) + ' ~ ' + fmtD(ended) + ' (약 ' + Math.max(1, Math.round((ended - started) / 60000)) + '분)'
+    ];
+    info = info.map(esc);
+    if (su) info.push(esc('관계 · ' + (su.rel === 'known' ? '구면' : '초면') + ' / 출발 위치 · ' + (su.start === 'same' ? '같은 공간' : '다른 공간')));
+    if (duo) info.push(esc('조사 내용 시점 · ' + (view === 'both' ? '둘 다' : view === 'partner' ? pt.name : st.players[me].name)));
+    if (st.epilogue) info.push('2인 결말 · ' + sp(esc(st.epilogue)));
+    if (st.observer) info.push('관찰 기록 · ' + sp(esc(st.observer.tag)));
+    var chat = '';
+    if (duo && opt.chat) {
+      var msgs = st.chat.filter(function (m) { return !m.to || m.to === me; });
+      chat = '<section class="chat"><h2>사담</h2>' + (msgs.length ? msgs.map(function (m) {
+        var d = new Date(m.t), p = st.players[m.from];
+        return '<div class="msg ' + esc(m.from) + '"><div class="who"><b>' + esc(p ? p.name : '?') + '</b> <span class="mut">' + (m.fake ? '??:??' : two(d.getHours()) + ':' + two(d.getMinutes())) + '</span></div><div class="bubble">' + esc(m.text) + '</div></div>';
+      }).join('') : '<p class="mut">사담 기록이 없습니다.</p>') + '</section>';
+    }
+    var css = 'body{margin:0;background:#12110c;color:#ece4c6;font-family:"Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.6}' +
+      '.wrap{max-width:760px;margin:0 auto;padding:40px 20px 80px}' +
+      'h1{font-family:"Nanum Myeongjo",serif;font-weight:800;color:#f3dc86;font-size:34px;margin:0}' +
+      'h2{font-family:"Nanum Myeongjo",serif;color:#f3dc86;font-size:22px;margin:40px 0 12px;border-bottom:1px solid #3a3420;padding-bottom:6px}' +
+      '.kicker{font:11px "IBM Plex Mono",monospace;letter-spacing:.25em;color:#857b5c}' +
+      '.info{color:#bfb48f;font-size:14px;margin:12px 0 0;padding:0;list-style:none}' +
+      '.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:20px}' +
+      '.card{background:#1a180f;border:1px solid #3a3420;border-radius:6px;padding:12px 14px}.card ul{margin:8px 0 0;padding-left:18px;font-size:13.5px;color:#bfb48f}' +
+      '.mut{color:#857b5c}' +
+      '.chip{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:3px;line-height:20px;margin-right:6px}.chip.p1{background:rgba(232,194,90,.15);color:#e8c25a}.chip.p2{background:rgba(116,199,184,.15);color:#74c7b8}' +
+      '.chapter{text-align:center;margin:44px 0 20px;padding:16px 0;border-top:1px solid #3a3420;border-bottom:1px solid #3a3420}.chapter small{display:block;font:11px "IBM Plex Mono",monospace;letter-spacing:.3em;color:#e0bf4f}.chapter b{display:block;font-family:"Nanum Myeongjo",serif;font-size:24px;color:#f3dc86;margin:4px 0}.chapter i{font-style:normal;font-size:13px;color:#857b5c}' +
+      '.narr{font-family:"Nanum Myeongjo",serif;font-weight:700;font-size:16px;line-height:1.85;margin:12px 0}' +
+      '.pov{border-left:2px solid #4d4429;padding-left:12px}.pov.p1{border-left-color:#e8c25a}.pov.p2{border-left-color:#74c7b8}' +
+      '.pov-tag{display:block;font-size:11px;font-family:"Noto Sans KR",sans-serif;font-weight:500;color:#857b5c;margin-bottom:2px}' +
+      '.whisper{font-family:"Nanum Myeongjo",serif;font-style:italic;color:#a59a78;opacity:.7;padding-left:8%;letter-spacing:.12em}' +
+      '.sys{font:12.5px "IBM Plex Mono","D2Coding",monospace;color:#e0bf4f;margin:8px 0}' +
+      '.hint{font-size:13.5px;color:#f3dc86;border:1px dashed #4d4429;padding:8px 12px;border-radius:4px;margin:10px 0}' +
+      '.puzzle{font:12px "IBM Plex Mono",monospace;letter-spacing:.1em;color:#e0bf4f;margin:12px 0}' +
+      '.clue{background:#1a180f;border:1px solid #3a3420;border-radius:4px;padding:8px 12px;margin:10px 0}.clue span{font-size:12px;color:#b99be0}.clue p{margin:4px 0 0;font-family:"Nanum Myeongjo",serif;font-weight:700;font-size:14.5px}' +
+      '.rp{font-family:"Nanum Myeongjo",serif;font-weight:700;font-style:italic;color:#bfb48f;padding:8px 14px;background:rgba(255,255,255,.025);border-radius:4px;margin:10px 0}.rp .fake{display:block;font-style:normal;font-family:"Noto Sans KR",sans-serif;font-weight:500;font-size:11.5px;color:#e06a55;margin-top:4px}' +
+      '.meta{font:12.5px "IBM Plex Mono","D2Coding",monospace;color:#bfb48f;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.meta .chip{margin:0}' +
+      '.die{display:inline-block;min-width:18px;text-align:center;border:1px solid #4d4429;border-radius:3px;color:#ece4c6;padding:0 3px}' +
+      'b.hp{color:#d0644a}b.san{color:#7fa8d8}b.ok{color:#8fc27a}b.ng{color:#e06a55}' +
+      '.ending{border:1px solid #4d4429;border-radius:6px;padding:16px 18px;margin:20px 0;background:#1a180f}.ending h3{font:600 24px "IBM Plex Mono",monospace;letter-spacing:.2em;margin:6px 0}.ending h3 small{font:14px "Noto Sans KR",sans-serif;letter-spacing:0;color:#bfb48f}.ending p{font-family:"Nanum Myeongjo",serif;font-weight:700;line-height:1.85;margin:8px 0 0}.ending.outside h3{color:#8fc27a}.ending.dead h3{color:#e06a55}.ending.lost h3,.ending.mind h3{color:#b99be0}' +
+      '.variant{display:inline-block;font-size:12.5px;font-weight:700;color:#1a1607;background:#e0bf4f;padding:2px 10px;border-radius:3px}' +
+      '.observer{background:#0b0f0b;border:1px solid #233023;border-radius:6px;padding:16px 18px;margin:24px 0}.observer .rec{font:11px "IBM Plex Mono",monospace;letter-spacing:.2em;color:#d05a4a}.observer p{font-family:"Nanum Myeongjo",serif;font-weight:700;color:#b9cdb9;line-height:1.9;margin:8px 0 0}.observer p.step{font-family:"IBM Plex Mono",monospace;font-weight:400;letter-spacing:.2em;color:#8aa08a}.observer p.quote{color:#e6efd9;font-style:italic}' +
+      '.chat .msg{margin:10px 0;max-width:85%}.chat .msg.' + me + '{margin-left:auto;text-align:right}.chat .who{font-size:12px}.chat .msg.p1 .who b{color:#e8c25a}.chat .msg.p2 .who b{color:#74c7b8}.chat .bubble{display:inline-block;text-align:left;background:#1f1c12;border:1px solid #3a3420;border-radius:8px;padding:6px 12px;font-size:14px;white-space:pre-wrap}.chat .msg.' + me + ' .bubble{background:rgba(232,194,90,.14)}' +
+      '.foot{margin-top:48px;text-align:center;font-size:12px;color:#857b5c}' +
+      '.sp{filter:blur(6px);cursor:pointer;transition:filter .2s;border-radius:3px;background:rgba(255,255,255,.04)}.sp:hover,.sp:focus{filter:none;outline:none}' +
+      '.sp-note{font-size:12.5px;color:#857b5c;margin:8px 0 0}' +
+      'details.spoil{margin:20px 0;border:1px dashed #4d4429;border-radius:6px;padding:10px 14px}details.spoil summary{cursor:pointer;color:#e0bf4f;font-size:13.5px}details.spoil[open] summary{margin-bottom:8px}details.spoil .ending,details.spoil .observer{margin:8px 0 0}';
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>백룸: 노클립 — 플레이 로그</title>' +
+      '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">' +
+      '<style>' + css + '</style></head><body><div class="wrap">' +
+      '<div class="kicker">NO-CLIP · PLAY LOG</div><h1>백룸: 노클립</h1>' +
+      '<ul class="info">' + info.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' +
+      (opt.spoiler ? '<p class="sp-note">가려진 부분은 누르거나 마우스를 올리면 보입니다.</p>' : '') +
+      '<div class="cards">' + cast + '</div>' +
+      '<h2>기록</h2>' + out.join('') + chat +
+      '<div class="foot">백룸: 노클립 플레이 로그 · ' + esc(fmtD(new Date())) + ' 저장</div>' +
+      '</div></body></html>';
   }
 
   function saveReport(btn) {

@@ -56,7 +56,9 @@
     var chats = state.chat.filter(function (m) { return m.i > c.sentChat && (!m.to || m.to === 'p2'); });
     var lite = {};
     for (var k in state) if (k !== 'log' && k !== 'chat') lite[k] = state[k];
-    c.send({ t: 'sync', full: !!full, s: lite, logs: logs, chats: chats });
+    var msg = { t: 'sync', full: !!full, s: lite, logs: logs, chats: chats };
+    if (state.over) msg.priv = state.log.filter(function (e) { return e.to === 'p1'; });
+    c.send(msg);
     c.sentLog = state.seq;
     c.sentChat = state.cseq;
   };
