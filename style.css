@@ -420,3 +420,6 @@ body { height: 100vh; height: 100dvh; height: var(--vvh, 100dvh); }
 .gate-end { font-family: var(--mono); font-size: 22px; font-weight: 700; letter-spacing: .3em; padding: 10px 26px 10px 32px; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; cursor: pointer; }
 .gate-end:hover { background: #302a19; }
 .actions.at-gate .lock-note { visibility: hidden; }
+
+.title-sub, .e-narr, .e-rp, .e-clue .clue-t, .e-ending p, .pending-q, .epi-title, .e-observer p, .ob-body p, .rp-form input { font-weight: 700; }
+.e-observer p.step, .ob-body p.step { font-weight: 400; }
