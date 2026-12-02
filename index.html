@@ -35,6 +35,11 @@
   <div class="panel create">
     <h2>플레이어 정보</h2>
     <p class="muted" id="create-mode-label">혼자 플레이</p>
+    <div class="overview">
+      <b>시나리오 개요</b>
+      <p>현실의 틈을 잘못 밟으면 떨어지게 되는 끝없는 공간, 백룸. 당신은 특별할 것 없는 평범한 사람으로, 이곳에서 바깥으로 돌아갈 출구를 찾아야 합니다.</p>
+      <p class="duo-note">2인 플레이에서 두 캐릭터는 서로 모르는 사이로 시작합니다. 각자 다른 곳에 있다가 같은 순간 이곳으로 떨어져 처음 마주칩니다.</p>
+    </div>
     <form id="form-create" autocomplete="off">
       <label>이름 <input name="name" maxlength="12" required placeholder="예: 강세윤"></label>
       <label>원래 있던 장소 <input name="origin" maxlength="24" required placeholder="예: 실내의 어디든"></label>
@@ -106,20 +111,21 @@
     <main class="g-main" id="pane-main">
       <div class="pane-title">상황<span class="mini-stat" id="mini-stat"></span></div>
       <div class="log" id="log"></div>
+      <button type="button" class="log-jump hidden" id="log-jump">▼ 최신 지문으로</button>
       <div class="actions" id="actions"></div>
     </main>
     <aside class="g-chat" id="pane-chat">
-      <div class="pane-title">대화 <span class="muted small">— 두 사람만 보는 창</span></div>
+      <div class="pane-title">사담 <span class="muted small">— 플레이어끼리 나누는 이야기</span></div>
       <div class="chat-log" id="chat-log"></div>
       <form class="chat-form" id="chat-form" autocomplete="off">
-        <input id="chat-input" maxlength="400" placeholder="동료에게 말하기">
+        <input id="chat-input" maxlength="400" placeholder="사담 입력">
         <button class="btn small primary">전송</button>
       </form>
     </aside>
   </div>
   <nav class="g-tabs" id="g-tabs">
     <button data-tab="main" class="on">상황</button>
-    <button data-tab="chat" class="duo-only">대화 <i id="chat-dot" class="dot hidden"></i></button>
+    <button data-tab="chat" class="duo-only">사담 <i id="chat-dot" class="dot hidden"></i></button>
     <button data-tab="sheet">시트</button>
   </nav>
 </section>
@@ -146,19 +152,25 @@
 <template id="tpl-rules">
   <h2>규칙 안내</h2>
   <div class="rules">
+    <h3>시나리오 개요</h3>
+    <p><b>세계관</b> — 현실의 틈을 잘못 밟으면 떨어지게 되는 끝없는 공간, 백룸이 무대입니다. 노란 벽지와 젖은 카펫, 쉬지 않고 웅웅거리는 형광등이 끝없이 이어집니다. 층(LEVEL)마다 모습과 규칙이 다르며, 사람이 아닌 것들도 머물고 있습니다.<br>
+    <b>목표</b> — 바깥으로 돌아가는 출구를 찾는 것입니다.<br>
+    <b>캐릭터</b> — 특별한 능력도 지식도 없는 평범한 사람입니다.<br>
+    <b>2인 플레이</b> — 두 캐릭터는 서로 모르는 사이로 시작합니다. 각자 다른 곳에 있다가 같은 순간 이곳으로 떨어져, 노란 방에서 처음 마주칩니다.</p>
     <h3>진행</h3>
     <p>스크립트에 따라 진행되는 레일로드형 스토리 게임입니다. 이야기의 큰 줄기는 정해져 있고, 장면마다 무엇을 조사하고 어떤 선택을 할지는 당신이 정합니다. 선택의 결과는 쌓여서 나중의 장면과 엔딩을 바꿉니다.</p>
     <h3>장면에서 할 수 있는 것</h3>
     <p><b>조사</b> — 장면마다 조사 기회(AP)가 3번 있습니다. 체력이 10 이하이면 2번으로 줄어듭니다. 단서는 시트의 단서 노트에 모입니다.<br>
     <b>퍼즐</b> — 함께 푸는 퍼즐은 누구든 답을 넣을 수 있습니다. 틀리면 넣은 사람이 대가를 치릅니다.<br>
     <b>선택</b> — 선택을 확정하면 그 장면의 조사는 끝납니다. 2인 플레이에서는 두 사람이 모두 고른 뒤에 결과가 공개됩니다.<br>
-    <b>RP</b> — 상황창 아래 입력칸에 캐릭터의 행동이나 대사를 자유롭게 적을 수 있습니다.</p>
+    <b>말하기</b> — 상황창 아래 입력칸에 캐릭터의 대사나 행동을 적습니다. 이야기 속 캐릭터가 하는 말로 상황창에 남습니다.<br>
+    <b>사담</b> — (2인) 플레이어끼리 이야기 밖에서 나누는 대화입니다. 사담 탭에만 남고 상황창에는 기록되지 않습니다.</p>
     <h3>판정과 다이스</h3>
     <p>판정은 1D6 + 보정 ≥ 목표치. 정신력이 10 이하이면 모든 판정 −1, 체력이 10 이하이면 신체 판정이 추가로 −1. 피해와 회복은 대부분 1D3입니다. 회복은 드문 이벤트에서만 일어나며 아이템으로는 회복할 수 없습니다.</p>
     <h3>기억</h3>
     <p>이곳에는 기억을 깎아 가는 선택들이 있습니다. 시트의 「기억」 상태를 주의해 주십시오. 너무 많이 잃으면 길 자체가 사라집니다.</p>
     <h3>2인 플레이</h3>
-    <p>이야기의 진행은 같지만 체력·정신력·소지품·단서는 각자의 것입니다. 상대가 조사한 내용은 상대에게만 보입니다. 대화창으로 공유해 주십시오. 어떤 단서는 한 사람만 얻을 수 있습니다. 그리고 — 대화창의 모든 말이 동료의 것이라는 보장은 없습니다.</p>
+    <p>이야기의 진행은 같지만 체력·정신력·단서는 각자의 것입니다. 소지품은 처음 얻은 사람이 <b>[소지]</b>합니다. 두 사람이 같은 공간에 있으면 동료도 그 소지품을 <b>[공유]</b>받아 쓸 수 있습니다. 서로 떨어지거나 한 사람이 로스트·사망하면 공유받을 수 없습니다. 바깥에서 가져온 물건은 공유되지 않습니다. 상대가 조사한 내용은 상대에게만 보입니다. 사담으로 공유해 주십시오. 단서 노트의 「동료와 공유」 버튼을 누르면 내용이 사담 탭에 올라가고 동료의 단서 노트에도 추가됩니다. 어떤 단서는 한 사람만 얻을 수 있습니다. 그리고 — 사담 탭의 모든 말이 동료의 것이라는 보장은 없습니다.</p>
     <h3>엔딩</h3>
     <p>엔딩은 총 4가지가 있으며 생존, 실종, 사망할 수 있습니다. 2인 플레이의 경우 각 플레이어별 엔딩이 달라질 수 있습니다.</p>
   </div>

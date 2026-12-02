@@ -47,6 +47,29 @@
 
   function partnerOf(state, pid) { return others(state, pid)[0] || null; }
 
+  function together(state, p) {
+    if (!p || state.mode !== 'duo' || p.ending) return false;
+    var pt = partnerOf(state, p.id);
+    if (!pt || pt.ending) return false;
+    var sc = root.STORY.scenes[state.scene];
+    return !(sc && sc.apart);
+  }
+
+  function holderOf(state, p, k) {
+    if (!p) return null;
+    if (p.items[k]) return p;
+    if (together(state, p)) { var pt = partnerOf(state, p.id); if (pt.items[k]) return pt; }
+    return null;
+  }
+
+  function sharedItems(state, p) {
+    if (!together(state, p)) return [];
+    var pt = partnerOf(state, p.id);
+    return Object.keys(pt.items).filter(function (k) { return !p.items[k]; });
+  }
+
+  function lendable(p, pt) { return Object.keys(p.items).some(function (k) { return !pt.items[k]; }); }
+
   function fmt(state, p, text) {
     if (!text) return '';
     var partner = p ? partnerOf(state, p.id) : null;
@@ -78,8 +101,9 @@
       else if (c === 'duo') ok = state.mode === 'duo';
       else if (c === 'memento') ok = !!p.hasMemento;
       else if (c === 'partner') { var pt = partnerOf(state, p.id); ok = !!(pt && !pt.ending); }
+      else if (c === 'flag:light') { var lh = holderOf(state, p, 'flashlight'); ok = !!(lh && lh.flags.light); }
       else if ((m = /^flag:(.+)$/.exec(c))) ok = !!p.flags[m[1]];
-      else if ((m = /^item:(.+)$/.exec(c))) ok = !!p.items[m[1]];
+      else if ((m = /^item:(.+)$/.exec(c))) ok = !!holderOf(state, p, m[1]);
       else if ((m = /^shared:(.+)$/.exec(c))) ok = !!state.shared.flags[m[1]];
       else if ((m = /^solved:(.+)$/.exec(c))) ok = !!(state.shared.puzzles[m[1]] && state.shared.puzzles[m[1]].solved);
       else if ((m = /^(hp|san|ero)(>=|<=|<|>)(-?\d+)$/.exec(c))) {
@@ -123,7 +147,8 @@
         p.ero = Math.max(0, p.ero + (m[1] === '+' ? 1 : -1) * +m[2]);
         var lv = memoryLevel(p.ero);
         if (lv !== prevLv && !quiet) log(state, p.id, 'sys', m[1] === '+' ? '무언가가 기억에서 빠져나간 느낌이 듭니다. (기억: ' + lv + ')' : '흐려졌던 무언가가 조금 또렷해졌습니다. (기억: ' + lv + ')');
-      } else if ((m = /^flag:(.+)$/.exec(f))) p.flags[m[1]] = true;
+      } else if (f === 'flag:light') (holderOf(state, p, 'flashlight') || p).flags.light = true;
+      else if ((m = /^flag:(.+)$/.exec(f))) p.flags[m[1]] = true;
       else if ((m = /^unflag:(.+)$/.exec(f))) delete p.flags[m[1]];
       else if ((m = /^item:(.+)$/.exec(f))) {
         if (!p.items[m[1]]) {
@@ -132,10 +157,15 @@
           log(state, p.id, 'sys', '획득: ' + (it ? it.name : m[1]));
         }
       } else if ((m = /^unitem:(.+)$/.exec(f))) {
-        if (p.items[m[1]]) {
-          delete p.items[m[1]];
-          var it2 = root.STORY.items[m[1]];
-          log(state, p.id, 'sys', '잃음: ' + (it2 ? it2.name : m[1]));
+        var hd = holderOf(state, p, m[1]);
+        if (hd) {
+          delete hd.items[m[1]];
+          var it2 = root.STORY.items[m[1]], nm2 = it2 ? it2.name : m[1];
+          if (hd === p) log(state, p.id, 'sys', '잃음: ' + nm2);
+          else {
+            log(state, p.id, 'sys', '잃음: ' + nm2 + ' (' + josa(hd.name, '이') + ' 소지하던 것)');
+            log(state, hd.id, 'sys', fmt(state, hd, '{partner:이} 공유받던 「' + nm2 + '」' + josa(nm2.replace(/\s*\(.*\)$/, ''), '을').slice(nm2.replace(/\s*\(.*\)$/, '').length) + ' 사용했습니다. 더 이상 소지하고 있지 않습니다.'));
+          }
         }
       } else if (f === 'memento-') {
         if (p.hasMemento) { p.hasMemento = false; log(state, p.id, 'sys', '잃음: ' + p.memento); }
@@ -214,6 +244,8 @@
     delete p.pending;
     var pt = partnerOf(state, p.id);
     if (!pt || pt.ending) return;
+    var esc = root.STORY.scenes[state.scene] || {};
+    if (lendable(p, pt) && !esc.apart && !esc.final) log(state, pt.id, 'sys', fmt(state, pt, '{partner}의 소지품을 더 이상 공유받을 수 없습니다.'));
     var sc = root.STORY.scenes[state.scene];
     var lostKind = type === 'mind' ? 'mind' : type === 'lost' ? 'lost' : null;
     if (lostKind && !(sc && sc.final) && cause !== 'follow' && cause !== 'stayWith') {
@@ -222,7 +254,7 @@
       PL.text.forEach(function (t) { log(state, pt.id, 'narr', fmt(state, pt, t)); });
       log(state, pt.id, 'pending', fmt(state, pt, PL.prompt));
     } else {
-      log(state, pt.id, 'sys', fmt(state, pt, '{partner}의 기척이 끊겼습니다. 대화창에는 아직 그 목소리가 남아 있습니다.'));
+      log(state, pt.id, 'sys', fmt(state, pt, '{partner}의 기척이 끊겼습니다. 사담 탭에는 아직 그 목소리가 남아 있습니다.'));
     }
   }
 
@@ -259,6 +291,8 @@
     var S = root.STORY, sc = S.scenes[id];
     if (!sc) throw new Error('Unknown scene: ' + id);
     var prev = S.scenes[state.scene];
+    var was = {};
+    active(state).forEach(function (p) { was[p.id] = together(state, p); });
     state.scene = id;
     state.round++;
     if (!prev || prev.chapter !== sc.chapter || state.round === 1) {
@@ -271,6 +305,11 @@
       if (t.if && t.if !== state.mode) return;
       var who = state.mode === 'solo' ? anyone : null;
       log(state, 'all', t.whisper ? 'whisper' : 'narr', fmt(state, who, t.t), t.fx ? { fx: t.fx } : null);
+    });
+    if (state.mode === 'duo' && prev && prev.chapter !== 'pro') active(state).forEach(function (p) {
+      var now = together(state, p), pt = partnerOf(state, p.id);
+      if (now === was[p.id] || !pt || !lendable(pt, p)) return;
+      log(state, p.id, 'sys', fmt(state, p, now ? '다시 {partner:과} 같은 공간에 있습니다. {partner}의 소지품을 공유받을 수 있습니다.' : '{partner:과} 떨어져 있습니다. {partner}의 소지품을 공유받을 수 없습니다.'));
     });
     active(state).forEach(function (p) {
       p.ap = apFor(p);
@@ -328,7 +367,23 @@
     if (a.type === 'chat') {
       var txt = String(a.text || '').slice(0, 400).trim();
       if (!txt || !p) return state;
+      if (a.clue) {
+        if (!root.STORY.clues[a.clue] || p.clues.indexOf(a.clue) < 0) return state;
+        p.sent = p.sent || [];
+        if (p.sent.indexOf(a.clue) >= 0) return state;
+        p.sent.push(a.clue);
+      }
       state.chat.push({ i: ++state.cseq, from: a.pid, text: txt, t: Date.now(), ghost: !!(p.ending), share: !!a.share });
+      if (a.clue) {
+        var q = partnerOf(state, a.pid);
+        if (q && !q.ending) {
+          q.shared = q.shared || [];
+          if (q.clues.indexOf(a.clue) < 0 && !q.shared.some(function (x) { return x.id === a.clue; })) {
+            q.shared.push({ id: a.clue, from: a.pid });
+            log(state, q.id, 'sys', fmt(state, q, '{partner:이} 공유한 「' + root.STORY.clues[a.clue].title + '」 단서가 단서 노트에 추가되었습니다.'));
+          }
+        }
+      }
       return state;
     }
     if (!p || p.ending) return state;
@@ -547,7 +602,7 @@
 
   var API = {
     RNG: RNG, newGame: newGame, dispatch: dispatch, view: view, josa: josa, fmt: fmt,
-    memoryLevel: memoryLevel, anchors: anchors, anchorCount: anchorCount, active: active, partnerOf: partnerOf
+    memoryLevel: memoryLevel, anchors: anchors, anchorCount: anchorCount, active: active, partnerOf: partnerOf, together: together, sharedItems: sharedItems
   };
   root.Engine = API;
   if (typeof module !== 'undefined') module.exports = API;

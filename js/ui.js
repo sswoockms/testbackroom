@@ -67,6 +67,7 @@
       if (g === 'title') return backToTitle();
       if (g === 'solo' || g === 'host') {
         App.role = g;
+        $('scr-create').classList.toggle('solo', g === 'solo');
         $('create-mode-label').textContent = g === 'solo' ? '혼자 플레이 — 당신만의 캐릭터를 만들어 주세요.' : '2인 플레이 (방장) — 플레이어 정보를 입력한 뒤 방 코드를 동료에게 알려 주세요.';
         return show('scr-create');
       }
@@ -128,7 +129,7 @@
     var box = h('div');
     box.appendChild(h('h2', null, '참가 방식'));
     var list = h('div', 'menu-list');
-    var a = h('button', 'btn primary', '새 플레이어로 참가'); a.onclick = function () { closeModal(); $('create-mode-label').textContent = '2인 플레이 (참가자) — 방 코드 ' + code; show('scr-create'); };
+    var a = h('button', 'btn primary', '새 플레이어로 참가'); a.onclick = function () { closeModal(); $('scr-create').classList.remove('solo'); $('create-mode-label').textContent = '2인 플레이 (참가자) — 방 코드 ' + code; show('scr-create'); };
     var b = h('button', 'btn', '진행 중인 세션에 재접속'); b.onclick = function () { closeModal(); startGuest(true); };
     list.appendChild(a); list.appendChild(b); box.appendChild(list);
     modal(box);
@@ -346,6 +347,7 @@
   function startGame(fresh) {
     document.body.classList.toggle('duo', App.state.mode === 'duo');
     show('scr-game');
+    App.rpDraft = ''; App.pzDraft = ''; App.pzFor = null;
     resetRender();
     renderHead(); renderSheet();
     render(!fresh);
@@ -354,7 +356,7 @@
 
   function resetRender() {
     Q.length = 0; if (busy) skip = true;
-    App.logDone = 0; App.chatDone = 0;
+    App.logDone = 0; App.chatDone = 0; App.follow = true;
     $('log').innerHTML = '';
     $('chat-log').innerHTML = '';
   }
@@ -467,9 +469,22 @@
   if (!SPEEDS.hasOwnProperty(App.speed)) App.speed = 'normal';
   var Q = [], busy = false, skip = false;
 
+  function setSpeed(k) { App.speed = k; try { localStorage.setItem('bkr.noclip.speed', k); } catch (e) {} }
   function charMs() { return skip ? 0 : SPEEDS[App.speed]; }
   function pause(ms) { return skip || App.speed === 'instant' ? 30 : ms; }
-  function stickBottom() { var b = $('log'); b.scrollTop = b.scrollHeight; }
+  App.follow = true;
+  function nearBottom(b) { return b.scrollHeight - b.scrollTop - b.clientHeight < 80; }
+  function stickBottom(force) {
+    var b = $('log');
+    if (force) App.follow = true;
+    if (App.follow) { b.scrollTop = b.scrollHeight; $('log-jump').classList.add('hidden'); }
+    else { var j = $('log-jump'); j.style.bottom = ($('actions').offsetHeight + 14) + 'px'; j.classList.remove('hidden'); }
+  }
+  $('log').addEventListener('scroll', function () {
+    App.follow = nearBottom(this);
+    if (App.follow) $('log-jump').classList.add('hidden');
+  });
+  $('log-jump').addEventListener('click', function () { stickBottom(true); });
 
   function typeInto(el, full, done) {
     var ms = charMs();
@@ -562,6 +577,14 @@
       note = h('div', 'lock-note');
       note.appendChild(h('span', 'ln-full', '지문이 출력되는 중입니다 · 상황창을 누르면 빠르게 넘어갑니다'));
       note.appendChild(h('span', 'ln-short', '지문 출력 중 · 화면을 탭하면 빠르게'));
+      var sp = h('span', 'ln-speed');
+      Object.keys(SPEEDS).forEach(function (k) {
+        var b = h('button', k === App.speed ? 'on' : '', SPEED_LABEL[k]);
+        b.type = 'button';
+        b.onclick = function () { setSpeed(k); sp.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+        sp.appendChild(b);
+      });
+      note.appendChild(sp);
       a.insertBefore(note, a.firstChild);
     } else if (!on && note) note.parentNode.removeChild(note);
   }
@@ -571,7 +594,14 @@
     if (e.kind === 'observer') {
       App.cinema = true;
       App.afterCinema = done;
-      playObserver(e);
+      var gate = h('div', 'e e-gate new');
+      var gb = h('button', 'gate-end', 'END.');
+      gb.type = 'button';
+      $('actions').classList.add('at-gate');
+      gb.onclick = function (ev) { ev.stopPropagation(); gate.parentNode.removeChild(gate); $('actions').classList.remove('at-gate'); playObserver(e); };
+      gate.appendChild(gb);
+      box.appendChild(gate);
+      stickBottom();
       return;
     }
     node.classList.add('new');
@@ -601,7 +631,7 @@
       var ct = node.querySelector('.clue-t');
       if (ct) { typeInto(ct, ct.textContent, function () { setTimeout(done, pause(350)); }); return; }
     }
-    if (e.kind === 'act' && e.pid === App.me && (e.mim || (shaken() && Math.random() < 0.35))) setTimeout(function () { dupFx(node, e); }, 500);
+    if (e.kind === 'act' && e.pid === App.me && e.act !== 'choose' && (e.mim || (shaken() && Math.random() < 0.35))) setTimeout(function () { dupFx(node, e); }, 500);
     var wait = { chapter: 1100, stat: 520, roll: 620, act: 260, whisper: 1500, pending: 500, puzzle: 400, hint: 500, sys: 320, pub: 320, reveal: 380 }[e.kind] || 300;
     setTimeout(done, pause(wait));
   }
@@ -724,34 +754,60 @@
     var mli = h('li', me.hasMemento ? '' : 'lost', me.memento);
     mli.appendChild(h('small', null, me.hasMemento ? '바깥에서 가져온 물건.' : '더 이상 당신 손에 없다.'));
     inv.appendChild(mli);
-    Object.keys(me.items).forEach(function (k) {
+    var duo = st.mode === 'duo', ipt = duo ? E.partnerOf(st, App.me) : null;
+    function invItem(k, owner, shared) {
       var it = S.items[k];
-      var li = h('li', null, it.name);
-      var desc = it.desc;
-      if (k === 'flashlight' && me.flags.light) { li.textContent = '손전등'; desc = '건전지를 끼운 손전등. 탁한 노란 빛.'; }
+      var name = it.name, desc = it.desc;
+      if (k === 'flashlight' && owner.flags.light) { name = '손전등'; desc = '건전지를 끼운 손전등. 탁한 노란 빛.'; }
+      var li = h('li', shared ? 'shared' : null);
+      if (duo) li.appendChild(h('span', 'itag ' + (shared ? 'share' : 'own'), shared ? '공유' : '소지'));
+      li.appendChild(document.createTextNode(name));
+      if (shared) li.appendChild(h('span', 'from', ' · ' + owner.name + ' 소지'));
       li.appendChild(h('small', null, desc));
       inv.appendChild(li);
-    });
+    }
+    Object.keys(me.items).forEach(function (k) { invItem(k, me, false); });
+    E.sharedItems(st, me).forEach(function (k) { invItem(k, ipt, true); });
     pane.appendChild(inv);
+    if (duo && ipt && !me.ending && !E.together(st, me) && Object.keys(ipt.items).some(function (k) { return !me.items[k]; })) {
+      pane.appendChild(h('p', 'muted small inv-note', ipt.ending ? ipt.name + '의 소지품은 더 이상 공유받을 수 없습니다.' : E.josa(ipt.name, '과') + ' 떨어져 있어 소지품을 공유받을 수 없습니다.'));
+    }
 
-    pane.appendChild(h('div', 'sheet-h', '단서 노트 (' + me.clues.length + ')'));
-    if (!me.clues.length) pane.appendChild(h('p', 'muted small', '아직 기록한 단서가 없습니다.'));
+    var got = (me.shared || []).filter(function (x) { return me.clues.indexOf(x.id) < 0; });
+    pane.appendChild(h('div', 'sheet-h', '단서 노트 (' + (me.clues.length + got.length) + ')'));
+    if (!me.clues.length && !got.length) pane.appendChild(h('p', 'muted small', '아직 기록한 단서가 없습니다.'));
+    var sent = me.sent || [];
     me.clues.slice().reverse().forEach(function (id) {
       var c = S.clues[id];
       var d = h('details', 'clue');
       d.appendChild(h('summary', null, c.title));
       d.appendChild(h('p', null, E.fmt(st, me, c.text)));
       if (st.mode === 'duo' && !me.ending) {
-        var b = h('button', 'btn small share', '대화창에 공유');
-        b.onclick = function () { act({ type: 'chat', text: '[' + c.title + '] ' + E.fmt(st, me, c.text), share: true }); b.disabled = true; b.textContent = '공유함'; };
+        var pt0 = E.partnerOf(st, App.me);
+        var has = pt0 && (pt0.clues.indexOf(id) >= 0);
+        var done0 = sent.indexOf(id) >= 0;
+        var b = h('button', 'btn small share', done0 ? '공유함' : has ? '동료도 알고 있음' : '동료와 공유');
+        b.disabled = done0 || has || !pt0 || !!pt0.ending;
+        b.onclick = function () { b.disabled = true; b.textContent = '공유함'; act({ type: 'chat', text: '[' + c.title + '] ' + E.fmt(st, me, c.text), share: true, clue: id }); };
         d.appendChild(b);
       }
+      pane.appendChild(d);
+    });
+    got.slice().reverse().forEach(function (x) {
+      var c = S.clues[x.id];
+      var d = h('details', 'clue shared');
+      var sm = h('summary', null, c.title);
+      sm.appendChild(h('span', 'from', '· ' + (st.players[x.from] ? st.players[x.from].name : '동료') + ' 공유'));
+      d.appendChild(sm);
+      d.appendChild(h('p', null, E.fmt(st, st.players[x.from] || me, c.text)));
       pane.appendChild(d);
     });
   }
 
   function renderActions() {
     var st = App.state, me = st.players[App.me], box = $('actions');
+    var fa = document.activeElement, refocus = null;
+    if (fa && fa.closest && box.contains(fa)) refocus = fa.closest('.rp-form') ? 'rp' : fa.closest('.puzzle-box') ? 'pz' : null;
     box.innerHTML = '';
     var hd = h('button', 'act-handle');
     hd.type = 'button';
@@ -772,7 +828,7 @@
     }
     if (me.ending) {
       var s1 = h('div', 'act-sec');
-      s1.appendChild(h('div', 'wait-note', '당신의 이야기는 여기서 끝났습니다. ' + (st.mode === 'duo' ? '대화창으로 동료에게 말을 걸 수 있습니다 — 잔향처럼.' : '')));
+      s1.appendChild(h('div', 'wait-note', '당신의 이야기는 여기서 끝났습니다. ' + (st.mode === 'duo' ? '사담 탭으로 동료에게 말을 걸 수 있습니다 — 잔향처럼.' : '')));
       box.appendChild(s1);
       return;
     }
@@ -832,9 +888,12 @@
         pb.appendChild(h('p', null, v.puzzle.prompt + ' [' + v.puzzle.format + ']' + (v.puzzle.state.tries ? ' · 시도 ' + v.puzzle.state.tries + '회' : '')));
         var f = h('form');
         var inp = h('input', 'act-input'); inp.maxLength = 30; inp.placeholder = v.puzzle.format;
+        if (App.pzFor !== v.puzzle.id) { App.pzFor = v.puzzle.id; App.pzDraft = ''; }
+        inp.value = App.pzDraft || '';
+        inp.oninput = function () { App.pzDraft = inp.value; };
         var sb = h('button', 'btn small primary', '입력');
         f.appendChild(inp); f.appendChild(sb);
-        f.onsubmit = function (e) { e.preventDefault(); if (inp.value.trim()) act({ type: 'puzzle', id: v.puzzle.id, answer: inp.value.trim() }); };
+        f.onsubmit = function (e) { e.preventDefault(); var t = inp.value.trim(); if (!t) return; App.pzDraft = ''; act({ type: 'puzzle', id: v.puzzle.id, answer: t }); };
         pb.appendChild(f);
       }
       ps.appendChild(pb);
@@ -874,11 +933,15 @@
     box.appendChild(cs);
 
     var rf = h('form', 'rp-form');
-    var ri = h('input', 'act-input'); ri.maxLength = 400; ri.placeholder = 'RP — 캐릭터의 행동이나 대사를 자유롭게 적어 주세요';
-    var rb2 = h('button', 'btn small', '묘사');
+    var ri = h('input', 'act-input'); ri.maxLength = 400; ri.placeholder = '말하기 — 캐릭터의 대사나 행동을 적어 주세요';
+    ri.value = App.rpDraft || '';
+    ri.oninput = function () { App.rpDraft = ri.value; };
+    var rb2 = h('button', 'btn small', '말하기');
     rf.appendChild(ri); rf.appendChild(rb2);
-    rf.onsubmit = function (e) { e.preventDefault(); var t = ri.value.trim(); if (!t) return; act({ type: 'rp', text: t }); };
+    rf.onsubmit = function (e) { e.preventDefault(); var t = ri.value.trim(); if (!t) return; App.rpDraft = ''; ri.value = ''; act({ type: 'rp', text: t }); };
     box.appendChild(rf);
+    if (refocus === 'rp') { ri.focus(); try { ri.setSelectionRange(ri.value.length, ri.value.length); } catch (er) {} }
+    else if (refocus === 'pz') { var pzi = box.querySelector('.puzzle-box .act-input'); if (pzi) pzi.focus(); }
   }
 
   function renderHead() {
@@ -907,18 +970,12 @@
 
   function render(initial) {
     if (!App.state) return;
-    var focus = document.activeElement, keep = null;
-    if (focus && focus.classList && focus.classList.contains('act-input') && focus.closest('.rp-form')) keep = focus.value;
     renderLog(initial);
     renderChat();
     if (initial || !queueBusy()) { renderHead(); renderSheet(); renderActions(); if (queueBusy()) setLock(true); }
     else App.dirty = true;
-    if (keep) { var ri = document.querySelector('.rp-form input'); if (ri && keep && !submittedRp) { ri.value = keep; ri.focus(); } }
-    submittedRp = false;
     if (initial && App.state.over && !App.shownResult && !App.cinema) { App.shownResult = true; setTimeout(showResult, 1800); }
   }
-  var submittedRp = false;
-  document.addEventListener('submit', function (e) { if (e.target.classList && e.target.classList.contains('rp-form')) submittedRp = true; }, true);
 
   function showResult() {
     var st = App.state;
@@ -984,7 +1041,7 @@
     sp.appendChild(h('span', 'muted small', '지문 출력 속도'));
     Object.keys(SPEEDS).forEach(function (k) {
       var b = h('button', 'btn small' + (App.speed === k ? ' primary' : ''), SPEED_LABEL[k]);
-      b.onclick = function () { App.speed = k; try { localStorage.setItem('bkr.noclip.speed', k); } catch (e) {} sp.querySelectorAll('button').forEach(function (x) { x.classList.toggle('primary', x === b); }); };
+      b.onclick = function () { setSpeed(k); sp.querySelectorAll('button').forEach(function (x) { x.classList.toggle('primary', x === b); }); };
       sp.appendChild(b);
     });
     var q = h('button', 'btn ghost', '타이틀로 나가기'); q.onclick = function () {
