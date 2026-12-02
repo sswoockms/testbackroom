@@ -114,6 +114,7 @@
       else if ((m = /^item:(.+)$/.exec(c))) ok = !!holderOf(state, p, m[1]);
       else if ((m = /^shared:(.+)$/.exec(c))) ok = !!state.shared.flags[m[1]];
       else if ((m = /^solved:(.+)$/.exec(c))) ok = !!(state.shared.puzzles[m[1]] && state.shared.puzzles[m[1]].solved);
+      else if ((m = /^tried:(.+)$/.exec(c))) { var tp = state.shared.puzzles[m[1]]; ok = !!(tp && !tp.solved && tp.tries >= 1); }
       else if ((m = /^(hp|san|ero)(>=|<=|<|>)(-?\d+)$/.exec(c))) {
         var v = m[1] === 'ero' ? p.ero : p[m[1]], n = +m[3];
         ok = m[2] === '>=' ? v >= n : m[2] === '<=' ? v <= n : m[2] === '<' ? v < n : v > n;
@@ -179,7 +180,9 @@
         if (p.hasMemento) { p.hasMemento = false; log(state, p.id, 'sys', '잃음: ' + p.memento); }
       } else if (f === 'memento+') {
         if (!p.hasMemento) { p.hasMemento = true; log(state, p.id, 'sys', '되찾음: ' + p.memento); }
-      } else if ((m = /^clue:(.+)$/.exec(f))) addClue(state, p, m[1]);
+      } else if ((m = /^rand-(.+)$/.exec(f))) applyFx(state, p, [(d(2) === 1 ? 'hp' : 'san') + '-' + m[1]], quiet);
+      else if ((m = /^retrace:(.+)$/.exec(f))) retrace(state, p, m[1]);
+      else if ((m = /^clue:(.+)$/.exec(f))) addClue(state, p, m[1]);
       else if ((m = /^shared:(.+)$/.exec(f))) state.shared.flags[m[1]] = true;
     }
     checkDeath(state, p);
@@ -190,6 +193,23 @@
     if (ero <= 2) return '흐릿함';
     if (ero <= 4) return '희미함';
     return '거의 없음';
+  }
+
+  function retrace(state, p, ids) {
+    var found = [];
+    ids.split('+').forEach(function (sceneId) { var sc = root.STORY.scenes[sceneId]; ((sc && sc.look) || []).forEach(function (pt) {
+      var taken = pt.exclusive ? state.shared.taken[sceneId + '/' + pt.id] : null;
+      if (taken && taken !== p.id) return;
+      [pt.fx, pt.ok && pt.ok.fx, pt.ng && pt.ng.fx].forEach(function (fx) {
+        (fx || []).forEach(function (f) {
+          var mm = /^clue:(.+)$/.exec(f);
+          if (mm && p.clues.indexOf(mm[1]) < 0 && found.indexOf(mm[1]) < 0) found.push(mm[1]);
+        });
+      });
+    }); });
+    if (!found.length) { log(state, p.id, 'narr', '한참을 되짚어 보았지만, 새로 떠오르는 것은 없습니다.'); return; }
+    log(state, p.id, 'narr', '흐릿했던 장면 하나가 또렷해집니다. 그때는 그냥 지나쳤던 것이 이제야 눈에 들어옵니다.');
+    addClue(state, p, found[d(found.length) - 1]);
   }
 
   function addClue(state, p, id) {
@@ -353,7 +373,7 @@
     return (sc.look || []).filter(function (pt) { return test(state, p, pt.req); }).map(function (pt) {
       var takenBy = pt.exclusive ? state.shared.taken[state.scene + '/' + pt.id] : null;
       return {
-        id: pt.id, label: fmt(state, p, pt.label), cost: pt.cost || 1,
+        id: pt.id, label: fmt(state, p, pt.label), cost: pt.cost != null ? pt.cost : 1,
         seen: !!p.seen[pt.id],
         taken: takenBy && takenBy !== p.id ? takenBy : null,
         exclusive: !!pt.exclusive,
@@ -413,7 +433,7 @@
     if (a.type === 'look') {
       var pt = (sc.look || []).filter(function (x) { return x.id === a.point; })[0];
       if (!pt || !test(state, p, pt.req) || p.seen[pt.id]) return state;
-      var cost = pt.cost || 1;
+      var cost = pt.cost != null ? pt.cost : 1;
       if (p.ap < cost) return state;
       var key = state.scene + '/' + pt.id;
       if (pt.exclusive && state.shared.taken[key] && state.shared.taken[key] !== p.id) return state;

@@ -453,7 +453,7 @@
           if (e.add) node.appendChild(h('span', 'muted', (e.add > 0 ? '+' : '') + e.add));
           node.appendChild(h('span', 'muted', '→'));
         }
-        var deltaTxt = e.sign > 0 ? (e.delta > 0 ? '+' + e.delta : '+0 (최대)') : '−' + Math.abs(e.delta);
+        var deltaTxt = e.sign > 0 ? (e.delta > 0 ? '+' + e.delta : '+0 (최대)') : (e.delta ? '−' + Math.abs(e.delta) : '감소 없음');
         node.appendChild(h('b', e.stat === 'hp' ? 'hpc' : 'sanc', nm + ' ' + deltaTxt));
         var p = st.players[e.pid];
         node.appendChild(h('span', 'muted', '(' + e.after + '/' + (e.stat === 'hp' ? p.hpMax : p.sanMax) + ')'));
@@ -887,6 +887,7 @@
       v.points.forEach(function (pt) {
         var b = h('button', 'look-btn', pt.label);
         if (pt.check) b.appendChild(h('span', 'tag', pt.check.stat === 'hp' ? '체력 판정' : '정신력 판정'));
+        if (!pt.cost && !pt.seen) b.appendChild(h('span', 'tag', 'AP 소모 없음'));
         if (pt.seen) b.appendChild(h('span', 'tag', '조사함'));
         else if (pt.taken) b.appendChild(h('span', 'tag', st.players[pt.taken].name + '이(가) 가져감'));
         else if (pt.exclusive && st.mode === 'duo') b.appendChild(h('span', 'tag', '한 사람만'));

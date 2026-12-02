@@ -243,7 +243,8 @@
           id: 'laugh', label: '웃음소리가 난 쪽을 살핀다', check: { stat: 'san', dc: 4 },
           ok: { text: '모퉁이 너머를 살펴보지만, 벽지에 웃는 입 모양의 얼룩이 하나 있을 뿐 아무것도 없습니다.' },
           ng: { text: '모퉁이 너머, 벽지의 얼룩이 웃고 있습니다. 당신이 보는 동안, 그 입꼬리가 아주 조금 올라갑니다.', fx: ['san-1d3'] }
-        }
+        },
+        { id: 'retrace', label: '왔던 길을 되짚어 본다', cost: 0, req: 'tried:l0door', text: '눈을 감고 지나온 노란 방들을 하나씩 떠올립니다. 끝없이 똑같은 벽지를 되새기는 동안, 웅웅거림이 머릿속 깊이 파고듭니다.', fx: ['retrace:l0_1+l0_2', 'rand-1d2-1'] }
       ],
       puzzle: {
         id: 'l0door', title: '회색 철문의 다이얼', blocks: true,
@@ -417,7 +418,8 @@
       ],
       look: [
         { id: 'rust', label: '밸브의 상태를 살핀다', text: '세 밸브를 꼼꼼히 봅니다.', fx: ['clue:rust'] },
-        { id: 'plate2', label: '명판의 뒷면', req: '!flag:seenPlate2', text: '명판 조각이 바닥에 떨어져 있습니다. 「— 순서를 틀리면 증기가 —」 뒷부분은 녹아 없습니다.', fx: ['flag:seenPlate2'] }
+        { id: 'plate2', label: '명판의 뒷면', req: '!flag:seenPlate2', text: '명판 조각이 바닥에 떨어져 있습니다. 「— 순서를 틀리면 증기가 —」 뒷부분은 녹아 없습니다.', fx: ['flag:seenPlate2'] },
+        { id: 'retrace', label: '왔던 길을 되짚어 본다', cost: 0, req: 'tried:valve', text: '눈을 감고 지나온 배관실을 되짚어 봅니다. 뜨거운 공기 속에서 기억을 붙잡고 있자니 머리가 지끈거립니다.', fx: ['retrace:l2_1+l2_2', 'rand-1d2-1'] }
       ],
       puzzle: {
         id: 'valve', title: '세 개의 밸브', blocks: true,
